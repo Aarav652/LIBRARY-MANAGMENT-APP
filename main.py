@@ -1,7 +1,7 @@
 import os
 import gspread
 from google.oauth2.service_account import Credentials
-from datetime import datetime, time
+from datetime import datetime, timedelta
 import pytz
 import streamlit as st
 from fpdf import FPDF
@@ -33,7 +33,7 @@ os.makedirs(reports_dir, exist_ok=True)
 
 
 # Exports all existing rows on the sheet to PDF and leaves only the header row
-def export_and_clear_sheet(sheet, target_date_str, pdf_filepath):
+def export_and_clear_sheet(sheet, report_date_str, pdf_filepath):
     all_rows = sheet.get_all_values()
     if not all_rows:
         return None
@@ -44,7 +44,7 @@ def export_and_clear_sheet(sheet, target_date_str, pdf_filepath):
     pdf = FPDF(orientation="L", unit="mm", format="A4")
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 10, f"Library Attendance Report - {target_date_str}", ln=True, align="C")
+    pdf.cell(0, 10, f"Library Attendance Report - {report_date_str}", ln=True, align="C")
     pdf.ln(5)
 
     col_width = 277 / len(headers)
@@ -55,7 +55,7 @@ def export_and_clear_sheet(sheet, target_date_str, pdf_filepath):
 
     pdf.set_font("Helvetica", "", 10)
     if not existing_rows:
-        pdf.cell(277, 10, f"No entries recorded before 4:30 PM on {target_date_str}.", border=1, align="C")
+        pdf.cell(277, 10, f"No entries recorded on {report_date_str}.", border=1, align="C")
         pdf.ln()
     else:
         for row in existing_rows:
@@ -72,12 +72,13 @@ def export_and_clear_sheet(sheet, target_date_str, pdf_filepath):
         sheet.append_row(headers)
 
 
-target_date_str = now.strftime("%Y-%m-%d")
-pdf_path = os.path.join(reports_dir, f"Library_Report_{target_date_str}.pdf")
+# At 12:00 AM (start of a new day), export the previous day's records and reset the sheet
+yesterday_str = (now - timedelta(days=1)).strftime("%Y-%m-%d")
+yesterday_pdf_path = os.path.join(reports_dir, f"Library_Report_{yesterday_str}.pdf")
 
-# Runs ONCE per day when the app is accessed at or after 4:30 PM
-if now.time() >= 0 and not os.path.exists(pdf_path):
-    export_and_clear_sheet(work_sheet, target_date_str, pdf_path)
+# Runs ONCE after 12:00 AM when yesterday's PDF hasn't been created yet
+if not os.path.exists(yesterday_pdf_path):
+    export_and_clear_sheet(work_sheet, yesterday_str, yesterday_pdf_path)
 
 
 st.title("📚 Library Entry & Exit Register")
@@ -111,19 +112,20 @@ owner_password = "raushan"
 enter_password = st.text_input("enter password to get pdf:", type="password")
 
 if enter_password == owner_password:
-    if os.path.exists(pdf_path):
-        with open(pdf_path, "rb") as f:
+    if os.path.exists(yesterday_pdf_path):
+        with open(yesterday_pdf_path, "rb") as f:
             pdf = f.read()
 
-        st.success(f"Report for **{target_date_str}** (up to 12:00 am) is ready!")
+        st.success(f"Whole-day report for **{yesterday_str}** is ready!")
         st.download_button(
-            label=f"📥 Download PDF ({target_date_str})",
+            label=f"📥 Download PDF ({yesterday_str})",
             data=pdf,
-            file_name=f"Library_Report_{target_date_str}.pdf",
+            file_name=f"Library_Report_{yesterday_str}.pdf",
             mime="application/pdf",
             use_container_width=True,
         )
     else:
-        st.info(f"Report for {target_date_str} will be generated automatically at 12:00 am.")
+        today_str = now.strftime("%Y-%m-%d")
+        st.info(f"Report for {today_str} will be generated automatically at 12:00 AM.")
 elif enter_password:
     st.error("Wrong password.")

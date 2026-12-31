@@ -9,15 +9,21 @@ from fpdf import FPDF
 
 @st.cache_resource
 def get_worksheet():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    cred_path = os.path.join(base_dir, "credentials.json")
-
     scopes = [
         "".join(["https://", "www.", "googleapis.com", "/auth/spreadsheets"]),
         "".join(["https://", "www.", "googleapis.com", "/auth/drive"]),
     ]
 
-    creds = Credentials.from_service_account_file(cred_path, scopes=scopes)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    cred_path = os.path.join(base_dir, "credentials.json")
+
+    if os.path.exists(cred_path):
+        creds = Credentials.from_service_account_file(cred_path, scopes=scopes)
+    else:
+        creds = Credentials.from_service_account_info(
+            dict(st.secrets["gcp_service_account"]), scopes=scopes
+        )
+
     client = gspread.authorize(creds)
     sheet = client.open("library_attendance").sheet1
     return sheet
